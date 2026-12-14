@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
-import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { generateText, isStepCount, tool } from 'ai';
 import { z } from 'zod';
+import { loadOpenRouterProvider } from './openrouterProvider.cjs';
 import {
   COVERAGE_DESTINATIONS,
   ITEM_RULES,
@@ -22,7 +22,7 @@ export type AssistantMessage = {
 
 export class AssistantConfigurationError extends Error {}
 
-const getOpenRouterModel = () => {
+const getOpenRouterModel = async () => {
   const apiKey = process.env.OPENROUTER_API_KEY;
   const modelId = process.env.OPENROUTER_CHAT_MODEL;
 
@@ -36,6 +36,7 @@ const getOpenRouterModel = () => {
     .split(',')
     .map((model) => model.trim())
     .filter(Boolean);
+  const { createOpenRouter } = await loadOpenRouterProvider();
   const openrouter = createOpenRouter({ apiKey });
 
   return openrouter(modelId, {
@@ -211,7 +212,7 @@ export const compactAssistantHistory = (
 
 const chatWithAssistant = async (messages: AssistantMessage[]) => {
   const result = await generateText({
-    model: getOpenRouterModel(),
+    model: await getOpenRouterModel(),
     system: [
       'You are Anthony, DeshParcel support. Match the user’s language and answer in at most 3 short sentences.',
       'Use tools for fees, coverage, item rules, and tracking. Never invent fees or delivery times.',
