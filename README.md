@@ -314,9 +314,10 @@ frontend bundle. The chat endpoint accepts a single `message` or up to 6 recent
 user/assistant messages, with an 800-character per-message and 2,400-character
 combined limit. Replies are capped at 200 output tokens and 3 tool steps.
 Assistant requests are limited to 20 per IP per 15 minutes using Redis.
-On Vercel, the app trusts one platform proxy hop by default. For other
-deployments behind a reverse proxy, set `TRUST_PROXY_HOPS` to the number of
-trusted proxy hops; leave it at `0` when the app is directly exposed.
+On Vercel, the app always trusts at least one platform proxy hop, even if
+`TRUST_PROXY_HOPS=0` is present. For other deployments behind a reverse proxy,
+set `TRUST_PROXY_HOPS` to the number of trusted proxy hops; leave it at `0`
+when the app is directly exposed.
 
 #### Chat with the assistant
 

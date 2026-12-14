@@ -11,18 +11,13 @@ import { RiderRoutes } from './app/modules/Rider/rider.route';
 import { PaymentRoutes } from './app/modules/payments/payment.route';
 import { publicRoutes } from './app/modules/Public/public.route';
 import { AssistantRoutes } from './app/modules/Assistant/assistant.route';
+import { getTrustProxyHops } from './app/config/trustProxy';
 
 const app: Application = express();
 
 app.use(helmet());
 
-const trustProxyHops = process.env.TRUST_PROXY_HOPS === undefined
-  ? (process.env.VERCEL ? 1 : 0)
-  : Number(process.env.TRUST_PROXY_HOPS);
-if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0) {
-  throw new Error('TRUST_PROXY_HOPS must be a non-negative integer.');
-}
-app.set('trust proxy', trustProxyHops);
+app.set('trust proxy', getTrustProxyHops());
 
 const corsEnv = process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:3000';
 const allowedOrigins = corsEnv.split(',').map((origin) => origin.trim());
