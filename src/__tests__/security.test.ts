@@ -28,11 +28,64 @@ describe('Security & Role-Based Authorization Tests', () => {
 
 describe('Parcel pricing rules', () => {
   it('does not add an overweight charge up to 3 kg', () => {
-    expect(calculateParcelDeliveryFee('Dhaka', 'Dhaka', 3)).toBe(80);
+    expect(calculateParcelDeliveryFee({
+      pickupDistrict: 'Dhaka',
+      deliveryDistrict: 'Dhaka',
+      weight: 3,
+    })).toMatchObject({
+      baseFee: 80,
+      extraFee: 0,
+      totalFee: 80,
+    });
   });
 
   it('adds 20 BDT for every started kg above 3 kg', () => {
-    expect(calculateParcelDeliveryFee('Dhaka', 'Dhaka', 3.1)).toBe(100);
-    expect(calculateParcelDeliveryFee('Dhaka', 'Dhaka', 5)).toBe(120);
+    expect(calculateParcelDeliveryFee({
+      pickupDistrict: 'Dhaka',
+      deliveryDistrict: 'Dhaka',
+      weight: 3.1,
+    }).totalFee).toBe(100);
+    expect(calculateParcelDeliveryFee({
+      pickupDistrict: 'Dhaka',
+      deliveryDistrict: 'Dhaka',
+      weight: 5,
+    }).totalFee).toBe(120);
+  });
+
+  it('resolves known aliases within a full address and calculates inter-district delivery', () => {
+    const quote = calculateParcelDeliveryFee({
+      pickupDistrict: 'Barishal Sadar',
+      deliveryDistrict: 'razshahi',
+      weight: 10,
+    });
+
+    expect(quote).toMatchObject({
+      pickupDistrict: 'Barishal',
+      deliveryDistrict: 'Rajshahi',
+      deliveryDivision: 'Rajshahi Division',
+      estimatedDelivery: '48 Hours',
+      baseFee: 120,
+      extraWeightKg: 7,
+      extraFee: 140,
+      totalFee: 260,
+    });
+  });
+
+  it('rejects unsupported, ambiguous districts and weights outside the configured limit', () => {
+    expect(() => calculateParcelDeliveryFee({
+      pickupDistrict: 'Not a district',
+      deliveryDistrict: 'Dhaka',
+      weight: 1,
+    })).toThrow('supported, unambiguous districts');
+    expect(() => calculateParcelDeliveryFee({
+      pickupDistrict: 'Dhaka and Rajshahi',
+      deliveryDistrict: 'Dhaka',
+      weight: 1,
+    })).toThrow('supported, unambiguous districts');
+    expect(() => calculateParcelDeliveryFee({
+      pickupDistrict: 'Dhaka',
+      deliveryDistrict: 'Dhaka',
+      weight: 50.1,
+    })).toThrow('between 0.1 kg and 50 kg');
   });
 });

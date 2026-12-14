@@ -1,6 +1,8 @@
 {
   "dependencies": {
+    "@openrouter/ai-sdk-provider": "^3.1.0",
     "@prisma/client": "^5.22.0",
+    "ai": "^7.1.5",
     "axios": "^1.20.0",
     "bcrypt": "^6.0.0",
     "cloudinary": "^2.11.0",
@@ -41,7 +43,7 @@
     "tsup": "^8.5.1",
     "typescript": "^5.9.3"
   },
-"scripts": {
+  "scripts": {
     "postinstall": "prisma generate",
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "build": "tsup",

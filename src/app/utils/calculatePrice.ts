@@ -1,16 +1,62 @@
-export const calculateParcelDeliveryFee = (pickupAddress: string, deliveryAddress: string, weight: number): number => {
+import { ITEM_RULES, resolveDistrictInfo } from '../constants/coverageData';
 
-  const isInterCity = pickupAddress.toLowerCase().trim() !== deliveryAddress.toLowerCase().trim();
+export interface ParcelQuoteInput {
+  pickupDistrict: string;
+  deliveryDistrict: string;
+  weight: number;
+}
 
-  const baseFee = isInterCity ? 120 : 80;
-  const extraPerKgRate = 20;
+export interface ParcelDeliveryQuote {
+  pickupDistrict: string;
+  deliveryDistrict: string;
+  deliveryDivision: string;
+  estimatedDelivery: string;
+  weight: number;
+  includedWeightKg: number;
+  extraWeightKg: number;
+  baseFee: number;
+  extraFee: number;
+  totalFee: number;
+}
 
-  let totalFee = baseFee;
-
-  if (weight > 3) {
-    const extraWeight = Math.ceil(weight - 3);
-    totalFee += extraWeight * extraPerKgRate;
+export const calculateParcelDeliveryFee = ({
+  pickupDistrict: pickupInput,
+  deliveryDistrict: deliveryInput,
+  weight,
+}: ParcelQuoteInput): ParcelDeliveryQuote => {
+  if (!Number.isFinite(weight) || weight < 0.1 || weight > ITEM_RULES.maxWeightKg) {
+    throw new Error(`Weight must be between 0.1 kg and ${ITEM_RULES.maxWeightKg} kg.`);
   }
 
-  return totalFee;
+  const pickup = resolveDistrictInfo(pickupInput);
+  const delivery = resolveDistrictInfo(deliveryInput);
+
+  if (!pickup || !delivery) {
+    throw new Error('Pickup and delivery must be supported, unambiguous districts.');
+  }
+
+  const isSameDistrict = pickup.district === delivery.district;
+  const baseFee = isSameDistrict
+    ? ITEM_RULES.sameDistrictBaseFee
+    : ITEM_RULES.interDistrictBaseFee;
+  const extraWeightKg = Math.max(
+    0,
+    Math.ceil(weight - ITEM_RULES.includedWeightKg),
+  );
+  const extraFee = extraWeightKg * ITEM_RULES.extraPerKgFee;
+
+  return {
+    pickupDistrict: pickup.district,
+    deliveryDistrict: delivery.district,
+    deliveryDivision: delivery.division,
+    estimatedDelivery: isSameDistrict
+      ? '24 Hours (Same District)'
+      : delivery.deliveryTime,
+    weight,
+    includedWeightKg: ITEM_RULES.includedWeightKg,
+    extraWeightKg,
+    baseFee,
+    extraFee,
+    totalFee: baseFee + extraFee,
+  };
 };

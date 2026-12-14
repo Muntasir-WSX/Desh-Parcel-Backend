@@ -10,6 +10,7 @@ import { AdminRoutes } from './app/modules/Admin/admin.route';
 import { RiderRoutes } from './app/modules/Rider/rider.route';
 import { PaymentRoutes } from './app/modules/payments/payment.route';
 import { publicRoutes } from './app/modules/Public/public.route';
+import { AssistantRoutes } from './app/modules/Assistant/assistant.route';
 
 const app: Application = express();
 
@@ -67,6 +68,7 @@ app.use('/api/v1/admin', AdminRoutes);
 app.use('/api/v1/rider',RiderRoutes);
 app.use('/api/v1/payments', PaymentRoutes);
 app.use('/api/v1/public', publicRoutes);
+app.use('/api/v1/assistant', AssistantRoutes);
 
 
 app.use((req: Request, res: Response) => {

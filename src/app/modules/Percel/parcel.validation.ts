@@ -14,9 +14,11 @@ const createParcelValidationSchema = z.object({
     deliveryAddress: z.string({
       message: 'Delivery address is required',
     }),
+    pickupDistrict: z.string().trim().min(2).max(100).optional(),
+    deliveryDistrict: z.string().trim().min(2).max(100).optional(),
     weight: z.coerce.number({
       message: 'Weight is required and must be a number',
-    }).positive('Weight must be a positive number'),
+    }).min(0.1, 'Weight must be at least 0.1 kg').max(50, 'Weight cannot exceed 50 kg'),
     category: z.string({
       message: 'Category is required',
     }),
@@ -30,7 +32,9 @@ const updateParcelValidationSchema = z.object({
     receiverPhone: z.string().trim().min(7).optional(),
     pickupAddress: z.string().trim().min(2).optional(),
     deliveryAddress: z.string().trim().min(2).optional(),
-    weight: z.coerce.number().positive().optional(),
+    pickupDistrict: z.string().trim().min(2).max(100).optional(),
+    deliveryDistrict: z.string().trim().min(2).max(100).optional(),
+    weight: z.coerce.number().min(0.1).max(50).optional(),
     category: z.string().trim().min(2).optional(),
   }).refine((body) => Object.keys(body).length > 0, 'At least one parcel field is required.'),
 });

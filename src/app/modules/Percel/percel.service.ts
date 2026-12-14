@@ -1,23 +1,100 @@
 import { PrismaClient, ParcelStatus } from '@prisma/client';
 import { cloudinaryUpload } from '../../config/cloudinary';
-import { calculateParcelDeliveryFee } from '../../utils/calculatePrice';
+import {
+  calculateParcelDeliveryFee,
+  type ParcelDeliveryQuote,
+} from '../../utils/calculatePrice';
+import { resolveDistrictInfo } from '../../constants/coverageData';
 import { sendNotificationEmail } from '../../utils/sendEmail';
 
 const prisma = new PrismaClient();
 
+interface CreateParcelPayload {
+  receiverName: string;
+  receiverPhone: string;
+  pickupAddress: string;
+  deliveryAddress: string;
+  pickupDistrict?: string;
+  deliveryDistrict?: string;
+  weight: number | string;
+  category: string;
+  parcelImage?: string;
+}
 
+interface UpdateParcelPayload {
+  receiverName?: string;
+  receiverPhone?: string;
+  pickupAddress?: string;
+  deliveryAddress?: string;
+  pickupDistrict?: string;
+  deliveryDistrict?: string;
+  weight?: number | string;
+  category?: string;
+}
+
+const resolveParcelLocation = (
+  address: string,
+  districtInput: string | undefined,
+  fieldName: string,
+) => {
+  const addressDistrict = resolveDistrictInfo(address);
+  const suppliedDistrict = districtInput
+    ? resolveDistrictInfo(districtInput)
+    : null;
+
+  if (districtInput && !suppliedDistrict) {
+    throw new Error(`${fieldName} is not a supported district.`);
+  }
+  if (
+    addressDistrict &&
+    suppliedDistrict &&
+    addressDistrict.district !== suppliedDistrict.district
+  ) {
+    throw new Error(`${fieldName} does not match the district in its address.`);
+  }
+
+  const district = suppliedDistrict || addressDistrict;
+  if (!district) {
+    throw new Error(
+      `${fieldName} could not be identified. Include one supported district in the address.`,
+    );
+  }
+
+  return {
+    district: district.district,
+    address: addressDistrict
+      ? address
+      : `${address.trim()}, ${district.district}`,
+  };
+};
 
 const createParcelIntoDB = async (
   userId: string,
-  payload: any,
+  payload: CreateParcelPayload,
   file?: Express.Multer.File
 ) => {
-  const { receiverName, receiverPhone, pickupAddress, deliveryAddress, weight, category } = payload;
+  const {
+    receiverName,
+    receiverPhone,
+    pickupAddress,
+    deliveryAddress,
+    pickupDistrict: pickupDistrictInput,
+    deliveryDistrict: deliveryDistrictInput,
+    weight,
+    category,
+  } = payload;
   const normalizedWeight = Number(weight);
 
-  if (!Number.isFinite(normalizedWeight) || normalizedWeight <= 0) {
-    throw new Error('Parcel weight must be a positive number.');
-  }
+  const pickupLocation = resolveParcelLocation(
+    pickupAddress,
+    pickupDistrictInput,
+    'Pickup district',
+  );
+  const deliveryLocation = resolveParcelLocation(
+    deliveryAddress,
+    deliveryDistrictInput,
+    'Delivery district',
+  );
 
   const trackingId = 'DP-' + Math.floor(100000 + Math.random() * 900000);
   let parcelImage = payload.parcelImage;
@@ -38,7 +115,11 @@ const createParcelIntoDB = async (
   }
 
 
-  const deliveryFee = calculateParcelDeliveryFee(pickupAddress, deliveryAddress, normalizedWeight);
+  const deliveryQuote = calculateParcelDeliveryFee({
+    pickupDistrict: pickupLocation.district,
+    deliveryDistrict: deliveryLocation.district,
+    weight: normalizedWeight,
+  });
 
   const result = await prisma.$transaction(async (tx) => {
     const newParcel = await tx.parcel.create({
@@ -47,8 +128,8 @@ const createParcelIntoDB = async (
         senderId: userId,
         receiverName,
         receiverPhone,
-        pickupAddress,
-        deliveryAddress,
+        pickupAddress: pickupLocation.address,
+        deliveryAddress: deliveryLocation.address,
         weight: normalizedWeight,
         category,
         parcelImage,
@@ -60,7 +141,7 @@ const createParcelIntoDB = async (
     await tx.payment.create({
       data: {
         parcelId: newParcel.id,
-        amount: deliveryFee,
+        amount: deliveryQuote.totalFee,
         gateway: 'BKASH',
         status: 'PENDING',
       },
@@ -75,7 +156,11 @@ const createParcelIntoDB = async (
       },
     });
 
-    return { ...newParcel, calculatedDeliveryFee: deliveryFee };
+    return {
+      ...newParcel,
+      calculatedDeliveryFee: deliveryQuote.totalFee,
+      deliveryQuote,
+    };
   });
 
   const sender = await prisma.user.findUnique({
@@ -91,7 +176,7 @@ const createParcelIntoDB = async (
         userName: sender.name,
         subject: 'Your parcel is pending - DeshParcel',
         title: 'Parcel Created Successfully',
-        message: `Your parcel with tracking ID ${result.trackingId} has been created and is waiting for payment and admin approval. Delivery fee: ৳${deliveryFee} BDT.`,
+        message: `Your parcel with tracking ID ${result.trackingId} has been created and is waiting for payment and admin approval. Delivery fee: ৳${deliveryQuote.totalFee} BDT.`,
         actionText: 'Track Parcel',
         actionUrl: trackingUrl,
       });
@@ -159,10 +244,13 @@ const updateParcelInDB = async (
   id: string,
   userId: string,
   role: string,
-  payload: any,
+  payload: UpdateParcelPayload,
   file?: Express.Multer.File
 ) => {
-  const parcel = await prisma.parcel.findUnique({ where: { id, deletedAt: null } });
+  const parcel = await prisma.parcel.findUnique({
+    where: { id, deletedAt: null },
+    include: { payment: true },
+  });
   if (!parcel || (role === 'CUSTOMER' && parcel.senderId !== userId)) {
     throw new Error('Parcel not found!');
   }
@@ -188,19 +276,78 @@ const updateParcelInDB = async (
     parcelImage = uploadResult.secure_url;
   }
 
-  const updatedParcel = await prisma.parcel.update({
-    where: { id },
-    data: {
-      receiverName: payload.receiverName,
-      receiverPhone: payload.receiverPhone,
-      pickupAddress: payload.pickupAddress,
-      deliveryAddress: payload.deliveryAddress,
-      category: payload.category,
-      weight: payload.weight ? parseFloat(payload.weight) : undefined,
-      parcelImage,
-    },
+  const pricingChanged = (
+    payload.pickupAddress !== undefined ||
+    payload.deliveryAddress !== undefined ||
+    payload.pickupDistrict !== undefined ||
+    payload.deliveryDistrict !== undefined ||
+    payload.weight !== undefined
+  );
+
+  const normalizedWeight = payload.weight === undefined
+    ? parcel.weight
+    : Number(payload.weight);
+  let deliveryQuote: ParcelDeliveryQuote | undefined;
+  let pickupAddress = payload.pickupAddress ?? parcel.pickupAddress;
+  let deliveryAddress = payload.deliveryAddress ?? parcel.deliveryAddress;
+
+  if (pricingChanged) {
+    const pickupLocation = resolveParcelLocation(
+      pickupAddress,
+      payload.pickupDistrict,
+      'Pickup district',
+    );
+    const deliveryLocation = resolveParcelLocation(
+      deliveryAddress,
+      payload.deliveryDistrict,
+      'Delivery district',
+    );
+    deliveryQuote = calculateParcelDeliveryFee({
+      pickupDistrict: pickupLocation.district,
+      deliveryDistrict: deliveryLocation.district,
+      weight: normalizedWeight,
+    });
+    pickupAddress = pickupLocation.address;
+    deliveryAddress = deliveryLocation.address;
+
+    if (
+      parcel.payment?.status === 'SUCCESS' &&
+      parcel.payment.amount !== deliveryQuote.totalFee
+    ) {
+      throw new Error(
+        'The parcel fee cannot be changed after payment has succeeded.',
+      );
+    }
+  }
+
+  const updatedParcel = await prisma.$transaction(async (tx) => {
+    const updated = await tx.parcel.update({
+      where: { id },
+      data: {
+        receiverName: payload.receiverName,
+        receiverPhone: payload.receiverPhone,
+        pickupAddress: pricingChanged ? pickupAddress : payload.pickupAddress,
+        deliveryAddress: pricingChanged ? deliveryAddress : payload.deliveryAddress,
+        category: payload.category,
+        weight: payload.weight === undefined ? undefined : normalizedWeight,
+        parcelImage,
+      },
+    });
+
+    if (deliveryQuote && parcel.payment) {
+      await tx.payment.update({
+        where: { parcelId: id },
+        data: { amount: deliveryQuote.totalFee },
+      });
+    }
+
+    return updated;
   });
-  return updatedParcel;
+  return {
+    ...updatedParcel,
+    calculatedDeliveryFee: deliveryQuote?.totalFee ?? parcel.payment?.amount,
+    ...(deliveryQuote ? { deliveryQuote } : {}),
+  };
 };
 
 const getParcelTrackingByTrackingIdFromDB = async (trackingId: string) => {

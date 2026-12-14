@@ -155,6 +155,10 @@ FRONTEND_URL=http://localhost:3000
 API_URL=http://localhost:5000
 CORS_ORIGINS=http://localhost:3000
 
+OPENROUTER_API_KEY=your-server-side-openrouter-key
+OPENROUTER_CHAT_MODEL=provider/model-id
+OPENROUTER_FALLBACK_CHAT_MODELS=provider/fallback-one,provider/fallback-two
+
 GOOGLE_CLIENT_ID=your-google-client-id
 
 REDIS_HOST=your-redis-host
@@ -294,6 +298,75 @@ GET {{baseUrl}}/
 ```
 
 No authentication or body is required.
+
+### Assistant
+
+The assistant uses server-side OpenRouter credentials. Never expose
+`OPENROUTER_API_KEY` through a `NEXT_PUBLIC_` variable or include it in a
+frontend bundle. The chat endpoint accepts a single `message` or a bounded
+`messages` history containing only user and assistant text. Clients should send
+the recent conversation history to preserve multi-turn context.
+
+#### Chat with the assistant
+
+```http
+POST {{baseUrl}}/api/v1/assistant/chat
+Content-Type: application/json
+```
+
+```json
+{
+  "message": "Barishal theke Rajshahi 10 kg parcel pathate koto?"
+}
+```
+
+The response contains `reply`; when the user confirms a booking, it may also
+contain a non-persisted `bookingDraft`. The assistant does not create parcels
+or initiate payments. A customer must review and submit the existing parcel
+booking form.
+
+#### Calculate a delivery quote
+
+```http
+POST {{baseUrl}}/api/v1/assistant/quote
+Content-Type: application/json
+```
+
+```json
+{
+  "pickupDistrict": "Barishal",
+  "deliveryDistrict": "Rajshahi",
+  "weight": 10
+}
+```
+
+The current configured tariff includes up to 3 kg, charges ৳80 for same-district
+delivery or ৳120 between districts, and adds ৳20 for each started kg above 3 kg.
+The maximum parcel weight is 50 kg. Parcel creation accepts optional
+`pickupDistrict` and `deliveryDistrict` fields. If they are omitted, the
+backend must identify one supported district in each full address; unsupported
+or ambiguous locations are rejected.
+
+#### Read coverage and item rules
+
+```http
+GET {{baseUrl}}/api/v1/assistant/coverage
+GET {{baseUrl}}/api/v1/assistant/item-rules
+```
+
+Coverage responses include supported districts and division-level delivery
+estimates. Item rules provide packaging guidance and prohibited items; there is
+not yet an approved catalogue of accepted item types. Hub manager names and
+direct contact details are not exposed by these endpoints.
+
+#### Track a parcel
+
+```http
+GET {{baseUrl}}/api/v1/assistant/tracking/{{trackingId}}
+```
+
+This assistant lookup returns status and event dates only. It does not expose
+customer names, phone numbers, addresses, or free-text tracking notes.
 
 ### Authentication
 
@@ -451,10 +524,17 @@ receiverName = Receiver Name
 receiverPhone = 01700000002
 pickupAddress = Dhaka
 deliveryAddress = Chittagong
+pickupDistrict = Dhaka
+deliveryDistrict = Chattogram
 weight = 2.5
 category = Documents
 image = optional image file
 ```
+
+The district fields are optional when each full address clearly contains one
+supported district. When a district is supplied separately and is absent from
+the address, the backend appends the canonical district name for later price
+recalculation.
 
 Save `data.id` as `parcelId` and `data.trackingId` as `trackingId`.
 
