@@ -1,5 +1,10 @@
 import app from '../app';
 import request from 'supertest';
+import {
+  AssistantServices,
+  compactAssistantHistory,
+} from '../app/modules/Assistant/assistant.service';
+import { findProhibitedItemCategory } from '../app/constants/coverageData';
 
 describe('Assistant support endpoints', () => {
   it('returns coverage data without hub staff contact details', async () => {
@@ -79,5 +84,46 @@ describe('Assistant support endpoints', () => {
       .get('/api/v1/assistant/tracking/not-a-tracking-id');
 
     expect(response.status).toBe(400);
+  });
+
+  it('keeps invalid district tool results small', () => {
+    expect(AssistantServices.getCoverage('Unknown Place')).toEqual({ found: false });
+  });
+
+  it('rejects prohibited item categories while leaving other categories undecided', () => {
+    expect(findProhibitedItemCategory('Illegal narcotics')).toBe('Illegal drugs & narcotics');
+    expect(findProhibitedItemCategory('Live dog')).toBe('Live animals');
+    expect(findProhibitedItemCategory('বিস্ফোরক')).toBe(
+      'Explosives, fireworks, flammable liquids/gases',
+    );
+    expect(findProhibitedItemCategory('Clothing')).toBeNull();
+  });
+
+  it('rejects chat histories over the compact context budget', async () => {
+    const response = await request(app)
+      .post('/api/v1/assistant/chat')
+      .send({
+        messages: [
+          { role: 'user', content: 'a'.repeat(800) },
+          { role: 'assistant', content: 'b'.repeat(800) },
+          { role: 'user', content: 'c'.repeat(800) },
+          { role: 'assistant', content: 'd'.repeat(800) },
+          { role: 'user', content: 'e'.repeat(800) },
+          { role: 'user', content: 'f'.repeat(800) },
+        ],
+      });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('keeps only the newest messages within the model input budget', () => {
+    const messages = ['a', 'b', 'c', 'd', 'e', 'f'].map((letter) => ({
+      role: 'user' as const,
+      content: letter.repeat(800),
+    }));
+
+    const compacted = compactAssistantHistory(messages);
+
+    expect(compacted).toEqual(messages.slice(3));
   });
 });

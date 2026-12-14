@@ -12,10 +12,18 @@ const redisClient = createClient({
 redisClient.on('error', (err) => console.error(' Redis Client Error:', err));
 redisClient.on('connect', () => console.log('Redis Connected Successfully!'));
 
+let connectionPromise: Promise<void> | undefined;
+
 export const connectRedis = async () => {
-  if (!redisClient.isOpen) {
-    await redisClient.connect();
+  if (redisClient.isReady) return;
+  if (!connectionPromise) {
+    connectionPromise = (async () => {
+      await redisClient.connect();
+    })().finally(() => {
+      connectionPromise = undefined;
+    });
   }
+  await connectionPromise;
 };
 
 export default redisClient;

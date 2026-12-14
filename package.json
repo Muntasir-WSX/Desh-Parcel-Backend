@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@openrouter/ai-sdk-provider": "^3.1.0",
+    "@openrouter/sdk": "^1.5.223",
     "@prisma/client": "^5.22.0",
     "ai": "^7.1.5",
     "axios": "^1.20.0",
@@ -17,10 +18,16 @@
     "node-cron": "^4.6.0",
     "nodemailer": "^10.0.10",
     "pdfkit": "^0.20.2",
+    "rate-limit-redis": "^6.0.2",
     "redis": "^6.2.1",
     "socket.io": "^4.8.3",
     "sslcommerz-lts": "^1.2.0",
     "zod": "^4.6.5"
+  },
+  "overrides": {
+    "sslcommerz-lts": {
+      "form-data": "^2.5.6"
+    }
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
@@ -47,6 +54,7 @@
     "postinstall": "prisma generate",
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "build": "tsup",
+    "start": "node dist/server.js",
     "seed": "ts-node-dev --transpile-only prisma/seed.ts",
     "test": "jest --runInBand"
   },

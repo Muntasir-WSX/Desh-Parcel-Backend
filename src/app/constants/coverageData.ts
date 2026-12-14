@@ -110,6 +110,37 @@ export const ITEM_RULES = {
   },
 } as const;
 
+const prohibitedItemCategoryPatterns: readonly {
+  label: string;
+  pattern: RegExp;
+}[] = [
+  {
+    label: 'Illegal drugs & narcotics',
+    pattern: /\b(?:illegal\s+)?(?:drugs?|narcotics?|heroin|cocaine|methamphetamine|ganja|cannabis|marijuana|madok|nasha)\b|(?:মাদক|নেশাজাতীয়|গাঁজা|হেরোইন|কোকেন)/i,
+  },
+  {
+    label: 'Explosives, fireworks, flammable liquids/gases',
+    pattern: /\b(?:explosives?|fireworks?|firecrackers?|flammable|gasoline|petrol|kerosene|gunpowder|bombs?|gas\s+cylinders?|lpg|propane|butane|bissforok|atoshbaji|dahyo)\b|(?:বিস্ফোরক|আতশবাজি|দাহ্য|পেট্রোল|কেরোসিন|গ্যাস\s*সিলিন্ডার)/i,
+  },
+  {
+    label: 'Firearms & weapons',
+    pattern: /\b(?:firearms?|weapons?|guns?|pistols?|rifles?|ammunition|bullets?|daggers?|swords?|ostro|agneyastro|bondook)\b|(?:আগ্নেয়াস্ত্র|অস্ত্র|বন্দুক|পিস্তল|গুলি)/i,
+  },
+  {
+    label: 'Live animals',
+    pattern: /\blive\s+(?:animals?|birds?|fish|pets?|dogs?|cats?)\b|(?:জীবিত\s*(?:প্রাণী|পশু|পাখি|মাছ))/i,
+  },
+  {
+    label: 'Unsealed cash or high-value bullion',
+    pattern: /\b(?:unsealed\s+(?:cash|money)|high[-\s]?value\s+(?:(?:gold|silver)\s+)?bullion|(?:gold|silver)\s+bullion)\b|(?:খোলা\s*নগদ|সোনার\s*বার|রুপার\s*বার)/i,
+  },
+];
+
+export function findProhibitedItemCategory(category: string): string | null {
+  return prohibitedItemCategoryPatterns.find(({ pattern }) => pattern.test(category))
+    ?.label ?? null;
+}
+
 export interface DistrictInfo {
   district: string;
   division: string;

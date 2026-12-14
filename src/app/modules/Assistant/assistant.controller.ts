@@ -8,6 +8,13 @@ const chat = async (req: Request, res: Response): Promise<void> => {
       { role: 'user' as const, content: req.body.message },
     ];
     const result = await AssistantServices.chatWithAssistant(messages);
+    if (!result.reply.trim()) {
+      res.status(502).json({
+        success: false,
+        error: 'The assistant returned an empty reply. Please try again.',
+      });
+      return;
+    }
 
     res.status(200).json({
       success: true,

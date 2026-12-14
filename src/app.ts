@@ -16,6 +16,14 @@ const app: Application = express();
 
 app.use(helmet());
 
+const trustProxyHops = process.env.TRUST_PROXY_HOPS === undefined
+  ? (process.env.VERCEL ? 1 : 0)
+  : Number(process.env.TRUST_PROXY_HOPS);
+if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0) {
+  throw new Error('TRUST_PROXY_HOPS must be a non-negative integer.');
+}
+app.set('trust proxy', trustProxyHops);
+
 const corsEnv = process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:3000';
 const allowedOrigins = corsEnv.split(',').map((origin) => origin.trim());
 
@@ -36,6 +44,11 @@ app.use(
   })
 );
 
+app.use(
+  '/api/v1/assistant',
+  express.json({ limit: '12kb' }),
+  express.urlencoded({ extended: true, limit: '12kb' }),
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

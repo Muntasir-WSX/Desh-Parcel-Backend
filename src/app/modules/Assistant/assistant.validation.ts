@@ -2,18 +2,36 @@ import { z } from 'zod';
 
 const chatMessageSchema = z.object({
   role: z.enum(['user', 'assistant']),
-  content: z.string().trim().min(1).max(1500),
+  content: z.string().trim().min(1).max(800),
 });
 
 const chatSchema = z.object({
   body: z.object({
-    message: z.string().trim().min(1).max(1500).optional(),
-    messages: z.array(chatMessageSchema).min(1).max(10).optional(),
+    message: z.string().trim().min(1).max(800).optional(),
+    messages: z.array(chatMessageSchema).min(1).max(6).optional(),
   }).superRefine((body, context) => {
+    if (body.message && body.messages?.length) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Send either a message or conversation history, not both.',
+      });
+    }
+
     if (!body.message && !body.messages?.length) {
       context.addIssue({
         code: 'custom',
         message: 'A message or conversation history is required.',
+      });
+    }
+
+    if (
+      body.messages &&
+      body.messages.reduce((total, message) => total + message.content.length, 0) > 2400
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Conversation history is too long. Send only recent messages.',
+        path: ['messages'],
       });
     }
 

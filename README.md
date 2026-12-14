@@ -210,6 +210,13 @@ Start development server:
 npm run dev
 ```
 
+Build and run the production server:
+
+```bash
+npm run build
+npm start
+```
+
 Run tests:
 
 ```bash
@@ -303,9 +310,13 @@ No authentication or body is required.
 
 The assistant uses server-side OpenRouter credentials. Never expose
 `OPENROUTER_API_KEY` through a `NEXT_PUBLIC_` variable or include it in a
-frontend bundle. The chat endpoint accepts a single `message` or a bounded
-`messages` history containing only user and assistant text. Clients should send
-the recent conversation history to preserve multi-turn context.
+frontend bundle. The chat endpoint accepts a single `message` or up to 6 recent
+user/assistant messages, with an 800-character per-message and 2,400-character
+combined limit. Replies are capped at 200 output tokens and 3 tool steps.
+Assistant requests are limited to 20 per IP per 15 minutes using Redis.
+On Vercel, the app trusts one platform proxy hop by default. For other
+deployments behind a reverse proxy, set `TRUST_PROXY_HOPS` to the number of
+trusted proxy hops; leave it at `0` when the app is directly exposed.
 
 #### Chat with the assistant
 
@@ -355,9 +366,11 @@ GET {{baseUrl}}/api/v1/assistant/item-rules
 ```
 
 Coverage responses include supported districts and division-level delivery
-estimates. Item rules provide packaging guidance and prohibited items; there is
-not yet an approved catalogue of accepted item types. Hub manager names and
-direct contact details are not exposed by these endpoints.
+estimates. Parcel creation and updates reject categories matching the supplied
+prohibited-item rules. Item rules provide packaging guidance, but there is not
+yet an approved catalogue of accepted item types; do not treat an unlisted item
+as approved. Hub manager names and direct contact details are not exposed by
+these endpoints.
 
 #### Track a parcel
 

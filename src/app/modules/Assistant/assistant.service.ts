@@ -3,9 +3,9 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { generateText, isStepCount, tool } from 'ai';
 import { z } from 'zod';
 import {
-  ALL_DISTRICTS,
   COVERAGE_DESTINATIONS,
   ITEM_RULES,
+  findProhibitedItemCategory,
   resolveDistrictInfo,
 } from '../../constants/coverageData';
 import {
@@ -47,12 +47,7 @@ const getOpenRouterModel = () => {
 
 const getCoverage = (districtInput: string) => {
   const district = resolveDistrictInfo(districtInput);
-  if (!district) {
-    return {
-      found: false,
-      supportedDistricts: ALL_DISTRICTS,
-    };
-  }
+  if (!district) return { found: false };
 
   return { found: true, ...district };
 };
@@ -100,13 +95,18 @@ const getBookingDraft = (
   category: string,
   weight: number,
 ) => {
+  const prohibitedItem = findProhibitedItemCategory(category);
+  if (prohibitedItem) {
+    throw new Error(`This parcel category is prohibited: ${prohibitedItem}.`);
+  }
+
   const quote = getQuote(pickupDistrict, deliveryDistrict, weight);
 
   return {
     action: 'PREFILL_PARCEL_FORM',
     fields: {
-      pickupAddress: quote.pickupDistrict,
-      deliveryAddress: quote.deliveryDistrict,
+      pickupDistrict: quote.pickupDistrict,
+      deliveryDistrict: quote.deliveryDistrict,
       category,
       weight: String(weight),
     },
@@ -133,7 +133,6 @@ const getAssistantTools = () => ({
           message: error instanceof Error
             ? error.message
             : 'Could not calculate a delivery quote.',
-          supportedDistricts: ALL_DISTRICTS,
         };
       }
     },
@@ -195,21 +194,35 @@ const getAssistantTools = () => ({
   }),
 });
 
+export const compactAssistantHistory = (
+  messages: AssistantMessage[],
+): AssistantMessage[] => {
+  const recentMessages: AssistantMessage[] = [];
+  let historyCharacters = 0;
+
+  for (const message of messages.slice(-6).reverse()) {
+    if (historyCharacters + message.content.length > 2400) break;
+    recentMessages.unshift(message);
+    historyCharacters += message.content.length;
+  }
+
+  return recentMessages;
+};
+
 const chatWithAssistant = async (messages: AssistantMessage[]) => {
   const result = await generateText({
     model: getOpenRouterModel(),
     system: [
-      'You are Anthony, DeshParcel customer support. Reply in the user’s language (Bangla, Banglish, or English), warmly and concisely.',
-      'Use tools for delivery prices, coverage, packaging rules, and parcel tracking. Never calculate prices yourself or invent delivery times.',
-      'Ask for missing districts or weight before quoting. A quote requires a supported pickup district, supported delivery district, and a weight between 0.1 and 50 kg.',
-      'The backend has no approved catalogue of accepted item types. Do not promise that an item is accepted; share only the prohibited-items list and relevant packaging guidance, and advise the user to contact support when acceptance is unclear.',
-      'Never claim that a booking or payment was completed. A booking draft only prefills a form; the customer must review and submit it.',
-      'Tracking results are limited to status and event dates. Do not ask for or reveal private customer contact or address information.',
+      'You are Anthony, DeshParcel support. Match the user’s language and answer in at most 3 short sentences.',
+      'Use tools for fees, coverage, item rules, and tracking. Never invent fees or delivery times.',
+      'Never promise an item is accepted. Explain known prohibited items; direct uncertain items to support.',
+      'Prepare a non-persisted parcel draft only when explicitly requested. Never book or take payment.',
+      'Tracking is limited to status and dates. Never request or reveal private contact or address data.',
     ].join('\n'),
-    messages,
+    messages: compactAssistantHistory(messages),
     tools: getAssistantTools(),
-    stopWhen: isStepCount(5),
-    maxOutputTokens: 500,
+    stopWhen: isStepCount(3),
+    maxOutputTokens: 200,
     timeout: { totalMs: 30_000 },
   });
 

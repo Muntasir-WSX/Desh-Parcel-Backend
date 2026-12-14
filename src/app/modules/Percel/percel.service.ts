@@ -4,7 +4,10 @@ import {
   calculateParcelDeliveryFee,
   type ParcelDeliveryQuote,
 } from '../../utils/calculatePrice';
-import { resolveDistrictInfo } from '../../constants/coverageData';
+import {
+  findProhibitedItemCategory,
+  resolveDistrictInfo,
+} from '../../constants/coverageData';
 import { sendNotificationEmail } from '../../utils/sendEmail';
 
 const prisma = new PrismaClient();
@@ -84,6 +87,10 @@ const createParcelIntoDB = async (
     category,
   } = payload;
   const normalizedWeight = Number(weight);
+  const prohibitedItem = findProhibitedItemCategory(category);
+  if (prohibitedItem) {
+    throw new Error(`This parcel category is prohibited: ${prohibitedItem}.`);
+  }
 
   const pickupLocation = resolveParcelLocation(
     pickupAddress,
@@ -257,6 +264,13 @@ const updateParcelInDB = async (
 
   if (parcel.status !== ParcelStatus.PENDING) {
     throw new Error('Can not update parcel once it is processed or picked up!');
+  }
+
+  if (payload.category !== undefined) {
+    const prohibitedItem = findProhibitedItemCategory(payload.category);
+    if (prohibitedItem) {
+      throw new Error(`This parcel category is prohibited: ${prohibitedItem}.`);
+    }
   }
 
   let parcelImage = parcel.parcelImage;
