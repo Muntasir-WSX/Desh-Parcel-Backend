@@ -1,7 +1,10 @@
 import { PrismaClient } from '@prisma/client';
-import { generateText, isStepCount, tool } from 'ai';
+import type { tool as AiTool } from 'ai';
 import { z } from 'zod';
-import { loadOpenRouterProvider } from './openrouterProvider.cjs';
+import {
+  loadAiSdk,
+  loadOpenRouterProvider,
+} from './assistantRuntime.cjs';
 import {
   COVERAGE_DESTINATIONS,
   ITEM_RULES,
@@ -116,7 +119,7 @@ const getBookingDraft = (
   };
 };
 
-const getAssistantTools = () => ({
+const getAssistantTools = (tool: typeof AiTool) => ({
   getDeliveryQuote: tool({
     description:
       'Calculate the authoritative DeshParcel delivery fee and estimated delivery time for two supported districts and a parcel weight.',
@@ -211,8 +214,10 @@ export const compactAssistantHistory = (
 };
 
 const chatWithAssistant = async (messages: AssistantMessage[]) => {
+  const model = await getOpenRouterModel();
+  const { generateText, isStepCount, tool } = await loadAiSdk();
   const result = await generateText({
-    model: await getOpenRouterModel(),
+    model,
     system: [
       'You are Anthony, DeshParcel support. Match the user’s language and answer in at most 3 short sentences.',
       'Use tools for fees, coverage, item rules, and tracking. Never invent fees or delivery times.',
@@ -221,7 +226,7 @@ const chatWithAssistant = async (messages: AssistantMessage[]) => {
       'Tracking is limited to status and dates. Never request or reveal private contact or address data.',
     ].join('\n'),
     messages: compactAssistantHistory(messages),
-    tools: getAssistantTools(),
+    tools: getAssistantTools(tool),
     stopWhen: isStepCount(3),
     maxOutputTokens: 200,
     timeout: { totalMs: 30_000 },
